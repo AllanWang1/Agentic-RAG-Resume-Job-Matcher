@@ -25,8 +25,11 @@ def load_and_chunk_pdf(path: str):
         chunks.extend(splitter.split_text(t))
     return chunks
 
-def load_and_chunk_txt(str): 
-    pass
+def load_and_chunk_txt(raw_text: str): 
+    text = raw_text.strip()
+    if not text:
+        raise ValueError("Empty text provided for chunking.")
+    return splitter.split_text(raw_text)
 
 def embed_texts(texts: list[str]) -> list[list[float]]: 
     # Sends to OpenAI to embed the text and return the embeddings
