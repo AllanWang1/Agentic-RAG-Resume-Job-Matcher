@@ -7,11 +7,20 @@ from dotenv import load_dotenv
 import uuid
 import os
 import datetime
-from data_loader import load_and_chunk_pdf, embed_texts
+from data_loader import load_and_chunk_pdf, load_and_chunk_txt, embed_texts
 from vector_db import QdrantStorage
 from rag_types import SearchResult, UpsertResult, ChunkAndSrc, QueryResult
 
 load_dotenv()
+
+def upsert_with_chunks_and_src(chunks_and_src: ChunkAndSrc) -> UpsertResult:
+    chunks = chunks_and_src.chunks
+    source_id = chunks_and_src.source_id
+    vecs = embed_texts(chunks)
+    ids = [str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{i}")) for i in range(len(chunks))]
+    payloads = [{"source": source_id, "text": chunks[i]} for i in range(len(chunks))]
+    QdrantStorage().upsert(ids, vecs, payloads)
+    return UpsertResult(upserted=len(chunks))
 
 inngest_client = inngest.Inngest(
     app_id="rag_app",
@@ -32,17 +41,21 @@ async def rag_ingest_pdf(context: inngest.Context):
         chunks = load_and_chunk_pdf(pdf_path)
         return ChunkAndSrc(chunks=chunks, source_id=source_id)
     
-    def _upsert(chunks_and_src: ChunkAndSrc) -> UpsertResult: 
-        chunks = chunks_and_src.chunks
-        source_id = chunks_and_src.source_id
-        vecs = embed_texts(chunks)
-        ids = [str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{i}")) for i in range(len(chunks))]
-        payloads = [{"source": source_id, "text": chunks[i]} for i in range(len(chunks))]
-        QdrantStorage().upsert(ids, vecs, payloads)
-        return UpsertResult(upserted=len(chunks))
-    
     chunks_and_src = await context.step.run("load-and-chunk", lambda: _load(), output_type=ChunkAndSrc)
-    ingested = await context.step.run("embed-and-upsert", lambda: _upsert(chunks_and_src), output_type=UpsertResult)
+    ingested = await context.step.run("embed-and-upsert", lambda: upsert_with_chunks_and_src(chunks_and_src), output_type=UpsertResult)
+    return ingested.model_dump()
+
+@inngest_client.create_function(
+    fn_id="RAG: Ingest Text Input",
+    trigger=inngest.TriggerEvent(event="rag/ingest_text")
+)
+async def rag_ingest_text(context: inngest.Context):
+    def _load() -> ChunkAndSrc:
+        chunks = load_and_chunk_txt(context.event.data["raw_text"])
+        source_id = context.event.data.get("source_id", str(uuid.uuid4()))
+        return ChunkAndSrc(chunks=chunks, source_id=source_id)
+    chunks_and_src = await context.step.run("load-and-chunk", lambda: _load(), output_type=ChunkAndSrc)
+    ingested = await context.step.run("embed-and-upsert", lambda: upsert_with_chunks_and_src(chunks_and_src), output_type=UpsertResult)
     return ingested.model_dump()
 
 @inngest_client.create_function(
@@ -93,4 +106,4 @@ async def rag_query_pdf(context: inngest.Context):
 # Set up normal API via FastAPI, requests are sent to Inngest for processing and then sent to our own
 app = FastAPI()
 
-inngest.fast_api.serve(app, inngest_client, [rag_ingest_pdf, rag_query_pdf])
+inngest.fast_api.serve(app, inngest_client, [rag_ingest_pdf, rag_query_pdf, rag_ingest_text])
