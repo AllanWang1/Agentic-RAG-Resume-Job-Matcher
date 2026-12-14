@@ -29,7 +29,7 @@ def load_and_chunk_txt(raw_text: str):
     text = raw_text.strip()
     if not text:
         raise ValueError("Empty text provided for chunking.")
-    return splitter.split_text(raw_text)
+    return splitter.split_text(text)
 
 def embed_texts(texts: list[str]) -> list[list[float]]: 
     # Sends to OpenAI to embed the text and return the embeddings

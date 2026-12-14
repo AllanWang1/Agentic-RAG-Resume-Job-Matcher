@@ -72,6 +72,9 @@ IPR
 
 
 ## Running the app
+Set `OPENAI_API_KEY` and a long, private `RAG_API_TOKEN` in `.env`. Both processes load this file; use the same token for each. Optionally set `RAG_API_URL` for Streamlit if the API is not at `http://127.0.0.1:8000`.
+
+The UI calls the FastAPI routes: `POST /api/ingest/text`, `POST /api/ingest/pdf`, `POST /api/query`, `GET /api/sources`, and `DELETE /api/sources`. These routes require `Authorization: Bearer <RAG_API_TOKEN>`. FastAPI also hosts the Inngest function endpoints for background workflows.
 ```
 uv run uvicorn main:app        # start hosting API
 
