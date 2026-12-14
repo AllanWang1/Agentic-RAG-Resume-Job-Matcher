@@ -22,7 +22,7 @@ def chunk(data, pdf):
     return {"chunks": chunks, "source": source, "filename": data.get("filename") or source}
 
 
-def index(document):
+def index_in_vector_db(document):
     source = document["source"]
     chunks = document["chunks"]
     store = QdrantStorage()

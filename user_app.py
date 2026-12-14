@@ -36,9 +36,11 @@ def request(method, path, *, timeout=35, **kwargs):
         st.error("Cannot reach FastAPI. Check RAG_API_URL and the server.")
 
 
-def submit(path, label, **kwargs):
-    if request("POST", path, **kwargs):
-        st.success(f"Submitted {label}. Refresh documents after indexing or check Inngest for status.")
+def index_document(path, filename, **kwargs):
+    with st.spinner(f"Indexing {filename}"):
+        result = request("POST", path, timeout=120, **kwargs)
+    if result:
+        st.success(f"Indexed {filename} · {result['upserted']} chunks")
 
 
 with st.sidebar:
@@ -47,12 +49,12 @@ with st.sidebar:
         files = st.file_uploader("PDFs · 20 MiB each", type="pdf", accept_multiple_files=True)
         if st.form_submit_button("Index PDFs"):
             for file in files:
-                submit("/ingest/pdf", file.name, files={"file": (file.name, file.getvalue(), "application/pdf")})
+                index_document("/ingest/pdf", file.name, files={"file": (file.name, file.getvalue(), "application/pdf")})
     with st.form("text"):
         name = st.text_input("Document name", "Pasted text")
         raw = st.text_area("Paste text")
         if st.form_submit_button("Index text"):
-            submit("/ingest/text", name, json={"filename": name, "raw_text": raw})
+            index_document("/ingest/text", name, json={"filename": name, "raw_text": raw})
     top_k = st.slider("Retrieved chunks", 1, 20, 5)
     st.button("Refresh documents")
 

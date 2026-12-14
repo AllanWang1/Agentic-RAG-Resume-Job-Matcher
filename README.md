@@ -30,14 +30,14 @@ the user's responses.
 
 ```mermaid
 flowchart TB
-    subgraph ING["1. Document Ingestion Pipeline"]
-        A["PDF Documents"]
+    subgraph ING["Document ingestion"]
+        A["PDF or pasted text"]
         B["Text Extraction & Chunking<br/>LlamaIndex"]
         C["Embedding Generation<br/>OpenAI text-embedding-3-large"]
         D["Ingestion API<br/>FastAPI"]
         E[("Vector Database<br/>Qdrant")]
 
-        A --> B --> C --> D --> E
+        A --> D --> B --> C --> E
     end
 
     subgraph QUERY["2. Query & Retrieval Pipeline"]
@@ -64,7 +64,6 @@ IPR
 
 ### Prerequisites
  - `uv` is required for python env setup
- - `node` is required to start INNGEST server
  - Docker desktop
  - OpenAI security key
 
@@ -74,11 +73,12 @@ IPR
 ## Running the app
 Set `OPENAI_API_KEY` and a long, private `RAG_API_TOKEN` in `.env`. Both processes load this file; use the same token for each. Optionally set `RAG_API_URL` for Streamlit if the API is not at `http://127.0.0.1:8000`.
 
-The UI calls the FastAPI routes: `POST /api/ingest/text`, `POST /api/ingest/pdf`, `POST /api/query`, `GET /api/sources`, and `DELETE /api/sources`. These routes require `Authorization: Bearer <RAG_API_TOKEN>`. FastAPI also hosts the Inngest function endpoints for background workflows.
+The UI calls the FastAPI routes: `POST /api/ingest/text`, `POST /api/ingest/pdf`, `POST /api/query`, `GET /api/sources`, and `DELETE /api/sources`. These routes require `Authorization: Bearer <RAG_API_TOKEN>`.
+
+The ingestion routes return HTTP 200 with the source ID and indexed chunk count after writing to Qdrant. The query route returns the generated answer and retrieved excerpts directly.
 ```
 uv run uvicorn main:app        # start hosting API
 
-npx inngest-cli@latest dev - u http://127.0.0.1:8000/api/inngest --no-discovery                # Connect to app running on local port as specified by uv
 
 docker run -d --name qdrantRagDb -p 6333:6333 -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant       # Run qdrant locally on local computer
 

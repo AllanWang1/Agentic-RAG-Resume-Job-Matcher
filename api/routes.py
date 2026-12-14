@@ -1,17 +1,14 @@
-import logging
 import os
 import secrets
 from pathlib import Path
 
-import inngest
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
-from starlette.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from rag_types import Query, Selection, TextInput
+from starlette.concurrency import run_in_threadpool
 
-from services import rag, uploads
+from rag_types import Query, Selection, TextInput
+from services import rag
 from vector_db import QdrantStorage
-from rag_workflows.rag import client
 
 
 def authorize(credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer())):
@@ -25,20 +22,15 @@ def authorize(credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer()))
 router = APIRouter(prefix="/api", dependencies=[Depends(authorize)])
 
 
-async def submit(kind, filename, content):
-    upload_id = await run_in_threadpool(uploads.stage, content)
+def index_document(document, pdf=None):
     try:
-        ids = await client.send(inngest.Event(
-            name=kind, id=upload_id, data={"upload_id": upload_id, "filename": filename}
-        ))
-    except Exception as exc:
-        # A transport failure can occur after the server accepts the event.
-        logging.exception("Could not confirm dispatch of upload %s", upload_id)
-        raise HTTPException(503, "Could not confirm submission. Check Inngest before retrying.") from exc
-    return {"event_ids": ids}
+        parsed_document = rag.chunk(document, pdf)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return rag.index_in_vector_db(parsed_document)
 
 
-@router.post("/ingest/pdf", status_code=202)
+@router.post("/ingest/pdf")
 async def ingest_pdf(file: UploadFile):
     limit = 20 * 1024 * 1024
     pdf = await file.read(limit + 1)
@@ -46,12 +38,13 @@ async def ingest_pdf(file: UploadFile):
         raise HTTPException(413, "PDF exceeds 20 MiB")
     if not pdf.startswith(b"%PDF-"):
         raise HTTPException(422, "Expected a PDF")
-    return await submit("rag/ingest_pdf", Path(file.filename or "upload.pdf").name, pdf)
+    filename = Path(file.filename or "upload.pdf").name
+    return await run_in_threadpool(index_document, {"filename": filename}, pdf)
 
 
-@router.post("/ingest/text", status_code=202)
-async def ingest_text(body: TextInput):
-    return await submit("rag/ingest_text", body.filename, body.raw_text.encode("utf-8"))
+@router.post("/ingest/text")
+def ingest_text(body: TextInput):
+    return index_document(body.model_dump())
 
 
 @router.post("/query")
