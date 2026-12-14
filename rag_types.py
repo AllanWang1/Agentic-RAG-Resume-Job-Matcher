@@ -1,17 +1,17 @@
-import pydantic 
+from pydantic import BaseModel, ConfigDict, Field
 
-class ChunkAndSrc(pydantic.BaseModel):
-    chunks: list[str]
-    source_id: str = None
-    
-class UpsertResult(pydantic.BaseModel):
-    upserted: int
-    
-class SearchResult(pydantic.BaseModel):
-    contexts: list[str]
-    sources: list[str]
-    
-class QueryResult(pydantic.BaseModel):
-    answer: str
-    sources: list[str]
-    num_contexts: int
+
+class TextInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    raw_text: str = Field(min_length=1, max_length=500_000)
+    filename: str = Field(default="Pasted text", min_length=1, max_length=255)
+
+
+class Query(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=10000)
+    top_k: int = Field(default=5, ge=1, le=20)
+
+
+class Selection(BaseModel):
+    source_ids: list[str] = Field(min_length=1)

@@ -1944,10 +1944,12 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "inngest" },
     { name = "llama-index-core" },
     { name = "llama-index-readers-file" },
     { name = "openai" },
+    { name = "python-multipart" },
     { name = "python-dotenv" },
     { name = "qdrant-client" },
     { name = "streamlit" },
@@ -1957,10 +1959,12 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.166.0" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "inngest", specifier = ">=0.5.20" },
     { name = "llama-index-core", specifier = ">=0.14.26" },
     { name = "llama-index-readers-file", specifier = ">=0.8.0" },
     { name = "openai", specifier = ">=3.66.0" },
+    { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "qdrant-client", specifier = ">=1.20.0" },
     { name = "streamlit", specifier = ">=1.68.0" },

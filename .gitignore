@@ -2,3 +2,5 @@
 /qdrant_storage/
 /__pycache__/
 *.py[cod]
+/.rag/
+/.venv/
