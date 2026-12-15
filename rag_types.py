@@ -1,6 +1,9 @@
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+MAX_RESUME_TOKENS = 2048
 
 
 class TextInput(BaseModel):
@@ -10,10 +13,19 @@ class TextInput(BaseModel):
 
 
 class Query(BaseModel):
+    # Pydantic configuration.
     model_config = ConfigDict(str_strip_whitespace=True)
+    # The question to answer; will be embedded and used to retrieve relevant chunks.
     question: str = Field(min_length=1, max_length=10000)
     top_k: int = Field(default=5, ge=1, le=20)
     mode: Literal["standard", "agentic"] = "standard"
+
+
+class ShortlistRequest(BaseModel):
+    # Pydantic configuration.
+    model_config = ConfigDict(str_strip_whitespace=True)
+    resume_id: UUID
+    top_k: int = Field(default=20, ge=1, le=20)
 
 
 class Selection(BaseModel):

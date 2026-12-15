@@ -4,9 +4,10 @@ import httpx
 import streamlit as st
 from dotenv import load_dotenv
 
+from rag_types import MAX_RESUME_TOKENS
+
 load_dotenv()
 st.set_page_config(page_title="Document RAG", layout="wide")
-st.title("Ask your documents")
 token = os.getenv("RAG_API_TOKEN")
 if not token:
     st.error("Set RAG_API_TOKEN in .env and restart Streamlit and FastAPI.")
@@ -43,8 +44,11 @@ def index_document(path, filename, **kwargs):
         st.success(f"Indexed {filename} · {result['upserted']} chunks")
 
 
+job_mode = st.sidebar.radio("Task", ["Document Q&A", "Job matching"]) == "Job matching"
+st.title("Find matching jobs" if job_mode else "Ask your documents")
+
 with st.sidebar:
-    st.header("Index documents")
+    st.header("Index job descriptions" if job_mode else "Index documents")
     with st.form("pdf", clear_on_submit=True):
         files = st.file_uploader("PDFs · 20 MiB each", type="pdf", accept_multiple_files=True)
         if st.form_submit_button("Index PDFs"):
@@ -74,7 +78,57 @@ if docs:
                     history.clear()
                     st.rerun()
 else:
-    st.info("Index a PDF or paste text to get started.")
+    st.info("Index a job description to get started." if job_mode else "Index a PDF or paste text to get started.")
+
+if job_mode:
+    st.caption("Matching searches all indexed documents. Save resumes here to keep them out of the results.")
+    with st.expander("Save a resume"):
+        st.caption(f"Resume limit · {MAX_RESUME_TOKENS:,} tokens for PDF or pasted text")
+        with st.form("resume"):
+            resume_file = st.file_uploader("Resume PDF · 20 MiB maximum", type="pdf")
+            resume_name = st.text_input("Name for pasted resume", "My resume")
+            resume_text = st.text_area("Or paste resume text")
+            save = st.form_submit_button("Save resume")
+
+    saved = None
+    if save:
+        if bool(resume_file) == bool(resume_text.strip()):
+            st.warning("Choose a PDF or paste resume text, one at a time.")
+        elif resume_file:
+            saved = request("POST", "/resumes/pdf", timeout=120,
+                            files={"file": (resume_file.name, resume_file.getvalue(), "application/pdf")})
+        else:
+            saved = request("POST", "/resumes/text", timeout=120,
+                            json={"filename": resume_name, "raw_text": resume_text})
+    if saved:
+        st.session_state["selected_resume"] = saved["resume_id"]
+        st.success(f"Saved {saved['filename']}")
+
+    resumes = request("GET", "/resumes") or []
+    if not resumes:
+        st.info("Save a resume to use for matching.")
+        st.stop()
+    labels = {item["resume_id"]: item["filename"] for item in resumes}
+    if st.session_state.get("selected_resume") not in labels:
+        st.session_state["selected_resume"] = next(iter(labels))
+    resume_id = st.selectbox("Saved resume", list(labels), key="selected_resume",
+                             format_func=lambda key: f"{labels[key]} · {key[:8]}")
+    with st.expander("Remove saved resume"):
+        if st.checkbox("Permanently delete this resume", key=f"confirm-{resume_id}"):
+            if st.button("Delete resume") and request("DELETE", f"/resumes/{resume_id}"):
+                st.rerun()
+
+    with st.form("shortlist"):
+        top_k = st.slider("Maximum jobs", 1, 20, 20)
+        submitted = st.form_submit_button("Find jobs", disabled=not docs, type="primary")
+    if submitted:
+        result = request("POST", "/jobs/shortlist", json={"resume_id": resume_id, "top_k": top_k})
+        if result:
+            for rank, job in enumerate(result["shortlist"], start=1):
+                st.subheader(f"{rank}. {job['filename']}")
+                st.caption(f"Cosine similarity · {job['score']:.3f}")
+                st.text(job["excerpt"])
+    st.stop()
 
 with st.form("ask"):
     mode = st.radio(

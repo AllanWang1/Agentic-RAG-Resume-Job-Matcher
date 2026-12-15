@@ -1,13 +1,15 @@
 import os
 import secrets
 from pathlib import Path
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.concurrency import run_in_threadpool
 
-from rag_types import Query, Selection, TextInput
-from services import agentic_rag, rag
+from rag_types import Query, Selection, ShortlistRequest, TextInput
+from services import agentic_rag, rag, resumes
+from services.job_matching import ResumeNotFound, shortlist_graph
 from vector_db import QdrantStorage
 
 
@@ -22,6 +24,17 @@ def authorize(credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer()))
 router = APIRouter(prefix="/api", dependencies=[Depends(authorize)])
 
 
+async def read_pdf(file: UploadFile):
+    limit = 20 * 1024 * 1024
+    pdf = await file.read(limit + 1)
+    if len(pdf) > limit:
+        raise HTTPException(413, "PDF exceeds 20 MiB")
+    if not pdf.startswith(b"%PDF-"):
+        raise HTTPException(422, "Expected a PDF")
+    filename = Path(file.filename or "upload.pdf").name
+    return {"filename": filename}, pdf
+
+
 def index_document(document, pdf=None):
     try:
         parsed_document = rag.chunk(document, pdf)
@@ -32,14 +45,8 @@ def index_document(document, pdf=None):
 
 @router.post("/ingest/pdf")
 async def ingest_pdf(file: UploadFile):
-    limit = 20 * 1024 * 1024
-    pdf = await file.read(limit + 1)
-    if len(pdf) > limit:
-        raise HTTPException(413, "PDF exceeds 20 MiB")
-    if not pdf.startswith(b"%PDF-"):
-        raise HTTPException(422, "Expected a PDF")
-    filename = Path(file.filename or "upload.pdf").name
-    return await run_in_threadpool(index_document, {"filename": filename}, pdf)
+    document, pdf = await read_pdf(file)
+    return await run_in_threadpool(index_document, document, pdf)
 
 
 @router.post("/ingest/text")
@@ -47,11 +54,50 @@ def ingest_text(body: TextInput):
     return index_document(body.model_dump())
 
 
+@router.post("/resumes/pdf")
+async def save_resume_pdf(file: UploadFile):
+    document, pdf = await read_pdf(file)
+    try:
+        return await run_in_threadpool(resumes.save_pdf, document["filename"], pdf)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/resumes/text")
+def save_resume_text(body: TextInput):
+    try:
+        return resumes.save(body.filename, body.raw_text)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/resumes")
+def list_resumes():
+    return [
+        {"resume_id": item["source_id"], "filename": item["filename"]}
+        for item in QdrantStorage(collection="resumes").list_sources()
+    ]
+
+
+@router.delete("/resumes/{resume_id}")
+def delete_resume(resume_id: UUID):
+    QdrantStorage(collection="resumes").delete_sources([str(resume_id)])
+    return {"deleted": str(resume_id)}
+
+
 @router.post("/query")
 def query(body: Query):
     if body.mode == "agentic":
         return agentic_rag.answer_question(body.question, body.top_k)
     return rag.answer_question(body.question, body.top_k)
+
+
+@router.post("/jobs/shortlist")
+def shortlist(body: ShortlistRequest):
+    try:
+        return shortlist_graph.invoke(body.model_dump())
+    except ResumeNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 @router.get("/sources")

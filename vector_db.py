@@ -26,6 +26,15 @@ class QdrantStorage:
         points = [PointStruct(id=ids[i], vector=vectors[i], payload=payloads[i]) for i in range(len(ids))]
         self.client.upsert(self.collection, points=points)
     
+    def get_point(self, point_id: str):
+        points = self.client.retrieve(
+            collection_name=self.collection,
+            ids=[point_id],
+            with_payload=True,
+            with_vectors=True,
+        )
+        return points[0] if points else None
+
     def list_sources(self):
         """List distinct indexed documents and count their stored chunks."""
         sources = {}
@@ -83,7 +92,33 @@ class QdrantStorage:
             wait=True,
         )
 
+    def search_sources(self, query_vector, top_k: int):
+        """Rank distinct documents by their highest-scoring chunk."""
+        results = self.client.query_points_groups(
+            collection_name=self.collection,
+            query=query_vector,
+            group_by="source",
+            group_size=1,
+            limit=top_k,
+            with_payload=["filename", "text"],
+        )
+        matches = []
+        for group in results.groups:
+            hit = group.hits[0]
+            payload = hit.payload or {}
+            matches.append({
+                "source_id": str(group.id),
+                "filename": payload.get("filename") or str(group.id),
+                "score": hit.score,
+                "excerpt": payload.get("text", ""),
+            })
+        return matches
+
     def search(self, query_vector, top_k: int = 5):
+        '''
+        Search for the top_k most similar CHUNKS in the vector database to the query_vector.
+        Returns a dictionary with two keys: "contexts" (list of text chunks) and "sources" (list of source IDs).
+        '''
         results = self.client.query_points(
             collection_name=self.collection,
             query=query_vector, 
