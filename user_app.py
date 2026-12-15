@@ -55,7 +55,6 @@ with st.sidebar:
         raw = st.text_area("Paste text")
         if st.form_submit_button("Index text"):
             index_document("/ingest/text", name, json={"filename": name, "raw_text": raw})
-    top_k = st.slider("Retrieved chunks", 1, 20, 5)
     st.button("Refresh documents")
 
 
@@ -78,18 +77,34 @@ else:
     st.info("Index a PDF or paste text to get started.")
 
 with st.form("ask"):
+    mode = st.radio(
+        "Retrieval mode",
+        ["standard", "agentic"],
+        format_func=lambda option: f"{option.title()} RAG",
+        horizontal=True,
+    )
+    top_k = st.slider("Retrieved chunks per search", 1, 20, 5)
     question = st.text_area("Question")
     if st.form_submit_button("Ask", disabled=not docs, type="primary"):
         with st.spinner("Searching documents and generating an answer"):
-            result = request("POST", "/query", timeout=90, json={"question": question, "top_k": top_k})
+            result = request(
+                "POST", "/query",
+                timeout=150 if mode == "agentic" else 90,
+                json={"question": question, "top_k": top_k, "mode": mode},
+            )
         if result:
-            history.insert(0, (question, result))
+            history.insert(0, (question, {**result, "mode": mode}))
             del history[10:]
 
 
 for label, result in history:
     st.subheader(label)
+    st.caption(f"{result.get('mode', 'standard').title()} RAG")
     st.markdown(result["answer"])
+    if result.get("search_queries"):
+        with st.expander("Agent searches"):
+            for search_query in result["search_queries"]:
+                st.text(search_query)
     if result["sources"]:
         st.caption("Retrieved from " + ", ".join(names.get(s, s) for s in result["sources"]))
     if result["contexts"]:

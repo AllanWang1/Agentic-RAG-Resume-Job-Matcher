@@ -7,7 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.concurrency import run_in_threadpool
 
 from rag_types import Query, Selection, TextInput
-from services import rag
+from services import agentic_rag, rag
 from vector_db import QdrantStorage
 
 
@@ -49,6 +49,8 @@ def ingest_text(body: TextInput):
 
 @router.post("/query")
 def query(body: Query):
+    if body.mode == "agentic":
+        return agentic_rag.answer_question(body.question, body.top_k)
     return rag.answer_question(body.question, body.top_k)
 
 
