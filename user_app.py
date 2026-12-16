@@ -1,10 +1,11 @@
 import os
+from typing import get_args
 
 import httpx
 import streamlit as st
 from dotenv import load_dotenv
 
-from rag_types import MAX_RESUME_TOKENS
+from rag_types import MAX_RESUME_TOKENS, RAGMode
 
 load_dotenv()
 st.set_page_config(page_title="Document RAG", layout="wide")
@@ -120,7 +121,7 @@ if not docs and not resume_id:
 with st.form("ask"):
     mode = st.radio(
         "Retrieval mode",
-        ["standard", "agentic"],
+        get_args(RAGMode),
         format_func=lambda option: f"{option.title()} RAG",
         horizontal=True,
     )

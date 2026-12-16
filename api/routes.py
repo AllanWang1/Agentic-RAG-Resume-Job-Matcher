@@ -8,8 +8,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.concurrency import run_in_threadpool
 
 from rag_types import Query, Selection, ShortlistRequest, TextInput
-from services import agentic_rag, rag, resumes
+from services import ingestion, resumes
 from services.job_matching import shortlist_graph
+from services.rag import STRATEGIES
 from vector_db import QdrantStorage
 
 
@@ -37,10 +38,10 @@ async def read_pdf(file: UploadFile):
 
 def index_document(document, pdf=None):
     try:
-        parsed_document = rag.chunk(document, pdf)
+        parsed_document = ingestion.chunk(document, pdf)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return rag.index_in_vector_db(parsed_document)
+    return ingestion.index_in_vector_db(parsed_document)
 
 
 @router.post("/ingest/pdf")
@@ -95,9 +96,8 @@ def query(body: Query):
             raise HTTPException(404, str(exc)) from exc
         resume_text = resume.payload["text"]
 
-    if body.mode == "agentic":
-        return agentic_rag.answer_question(body.question, body.top_k, resume_text)
-    return rag.answer_question(body.question, body.top_k, resume_text)
+    answer_question = STRATEGIES[body.mode]
+    return answer_question(body.question, body.top_k, resume_text)
 
 
 @router.post("/jobs/shortlist")

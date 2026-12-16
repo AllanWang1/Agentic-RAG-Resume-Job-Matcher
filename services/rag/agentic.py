@@ -1,7 +1,9 @@
 import json
 
 from data_loader import client
-from services.rag import question_messages, retrieve
+from rag_types import RAGResult
+
+from .common import question_messages, retrieve
 
 MAX_SEARCHES = 3
 
@@ -21,7 +23,7 @@ SEARCH_TOOL = {
 }
 
 
-def answer_question(question, top_k, resume_text=None):
+def answer_question(question: str, top_k: int, resume_text: str | None = None) -> RAGResult:
     instructions = (
         "Search indexed documents for relevant evidence first. "
         "If evidence is incomplete, reformulate the query or search for a missing fact. "
