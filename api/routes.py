@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from rag_types import Query, Selection, ShortlistRequest, TextInput
 from services import agentic_rag, rag, resumes
-from services.job_matching import ResumeNotFound, shortlist_graph
+from services.job_matching import shortlist_graph
 from vector_db import QdrantStorage
 
 
@@ -87,16 +87,24 @@ def delete_resume(resume_id: UUID):
 
 @router.post("/query")
 def query(body: Query):
+    resume_text = None
+    if body.resume_id:
+        try:
+            resume = resumes.get_resume(body.resume_id)
+        except resumes.ResumeNotFound as exc:
+            raise HTTPException(404, str(exc)) from exc
+        resume_text = resume.payload["text"]
+
     if body.mode == "agentic":
-        return agentic_rag.answer_question(body.question, body.top_k)
-    return rag.answer_question(body.question, body.top_k)
+        return agentic_rag.answer_question(body.question, body.top_k, resume_text)
+    return rag.answer_question(body.question, body.top_k, resume_text)
 
 
 @router.post("/jobs/shortlist")
 def shortlist(body: ShortlistRequest):
     try:
         return shortlist_graph.invoke(body.model_dump())
-    except ResumeNotFound as exc:
+    except resumes.ResumeNotFound as exc:
         raise HTTPException(404, str(exc)) from exc
 
 

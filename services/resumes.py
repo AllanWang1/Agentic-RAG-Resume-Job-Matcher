@@ -9,6 +9,17 @@ from rag_types import MAX_RESUME_TOKENS
 from vector_db import QdrantStorage
 
 
+class ResumeNotFound(LookupError):
+    pass
+
+
+def get_resume(resume_id: uuid.UUID):
+    resume = QdrantStorage(collection="resumes").get_point(str(resume_id))
+    if resume is None:
+        raise ResumeNotFound("Saved resume not found")
+    return resume
+
+
 def save_pdf(filename: str, pdf: bytes):
     with tempfile.NamedTemporaryFile(suffix=".pdf") as file:
         file.write(pdf)

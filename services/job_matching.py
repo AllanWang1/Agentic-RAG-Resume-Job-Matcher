@@ -4,11 +4,8 @@ from uuid import UUID
 from langgraph.graph import END, START, StateGraph
 
 from rag_types import ShortlistRequest
+from services.resumes import get_resume
 from vector_db import QdrantStorage
-
-
-class ResumeNotFound(LookupError):
-    pass
 
 
 class JobMatch(TypedDict):
@@ -28,9 +25,7 @@ class MatchingState(ShortlistResult):
 
 
 def retrieve_shortlist(request: ShortlistRequest) -> ShortlistResult:
-    resume = QdrantStorage(collection="resumes").get_point(str(request.resume_id))
-    if resume is None:
-        raise ResumeNotFound("Saved resume not found")
+    resume = get_resume(request.resume_id)
     matches = QdrantStorage().search_sources(resume.vector, request.top_k)
     return {"shortlist": matches}
 

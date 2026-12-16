@@ -44,11 +44,10 @@ def index_document(path, filename, **kwargs):
         st.success(f"Indexed {filename} · {result['upserted']} chunks")
 
 
-job_mode = st.sidebar.radio("Task", ["Document Q&A", "Job matching"]) == "Job matching"
-st.title("Find matching jobs" if job_mode else "Ask your documents")
+st.title("Ask your documents")
 
 with st.sidebar:
-    st.header("Index job descriptions" if job_mode else "Index documents")
+    st.header("Index documents")
     with st.form("pdf", clear_on_submit=True):
         files = st.file_uploader("PDFs · 20 MiB each", type="pdf", accept_multiple_files=True)
         if st.form_submit_button("Index PDFs"):
@@ -77,58 +76,46 @@ if docs:
                 elif request("DELETE", "/sources", json={"source_ids": selected}):
                     history.clear()
                     st.rerun()
-else:
-    st.info("Index a job description to get started." if job_mode else "Index a PDF or paste text to get started.")
 
-if job_mode:
-    st.caption("Matching searches all indexed documents. Save resumes here to keep them out of the results.")
-    with st.expander("Save a resume"):
-        st.caption(f"Resume limit · {MAX_RESUME_TOKENS:,} tokens for PDF or pasted text")
-        with st.form("resume"):
-            resume_file = st.file_uploader("Resume PDF · 20 MiB maximum", type="pdf")
-            resume_name = st.text_input("Name for pasted resume", "My resume")
-            resume_text = st.text_area("Or paste resume text")
-            save = st.form_submit_button("Save resume")
+with st.expander("Save a resume"):
+    st.caption(f"Resume limit · {MAX_RESUME_TOKENS:,} tokens for PDF or pasted text")
+    with st.form("resume"):
+        resume_file = st.file_uploader("Resume PDF · 20 MiB maximum", type="pdf")
+        resume_name = st.text_input("Name for pasted resume", "My resume")
+        resume_text = st.text_area("Or paste resume text")
+        save = st.form_submit_button("Save resume")
 
-    saved = None
-    if save:
-        if bool(resume_file) == bool(resume_text.strip()):
-            st.warning("Choose a PDF or paste resume text, one at a time.")
-        elif resume_file:
-            saved = request("POST", "/resumes/pdf", timeout=120,
-                            files={"file": (resume_file.name, resume_file.getvalue(), "application/pdf")})
-        else:
-            saved = request("POST", "/resumes/text", timeout=120,
-                            json={"filename": resume_name, "raw_text": resume_text})
-    if saved:
-        st.session_state["selected_resume"] = saved["resume_id"]
-        st.success(f"Saved {saved['filename']}")
+saved = None
+if save:
+    if bool(resume_file) == bool(resume_text.strip()):
+        st.warning("Choose a PDF or paste resume text, one at a time.")
+    elif resume_file:
+        saved = request("POST", "/resumes/pdf", timeout=120,
+                        files={"file": (resume_file.name, resume_file.getvalue(), "application/pdf")})
+    else:
+        saved = request("POST", "/resumes/text", timeout=120,
+                        json={"filename": resume_name, "raw_text": resume_text})
+if saved:
+    st.session_state["selected_resume"] = saved["resume_id"]
+    st.success(f"Saved {saved['filename']}")
 
-    resumes = request("GET", "/resumes") or []
-    if not resumes:
-        st.info("Save a resume to use for matching.")
-        st.stop()
-    labels = {item["resume_id"]: item["filename"] for item in resumes}
-    if st.session_state.get("selected_resume") not in labels:
-        st.session_state["selected_resume"] = next(iter(labels))
-    resume_id = st.selectbox("Saved resume", list(labels), key="selected_resume",
-                             format_func=lambda key: f"{labels[key]} · {key[:8]}")
+resumes = request("GET", "/resumes") or []
+labels = {item["resume_id"]: item["filename"] for item in resumes}
+if st.session_state.get("selected_resume") not in labels:
+    st.session_state["selected_resume"] = None
+resume_id = st.selectbox(
+    "Attach resume (optional)", [None, *labels], key="selected_resume",
+    format_func=lambda key: f"{labels[key]} · {key[:8]}" if key else "No resume",
+)
+if resume_id:
     with st.expander("Remove saved resume"):
         if st.checkbox("Permanently delete this resume", key=f"confirm-{resume_id}"):
             if st.button("Delete resume") and request("DELETE", f"/resumes/{resume_id}"):
+                history[:] = [entry for entry in history if entry[1].get("resume_id") != resume_id]
                 st.rerun()
 
-    with st.form("shortlist"):
-        top_k = st.slider("Maximum jobs", 1, 20, 20)
-        submitted = st.form_submit_button("Find jobs", disabled=not docs, type="primary")
-    if submitted:
-        result = request("POST", "/jobs/shortlist", json={"resume_id": resume_id, "top_k": top_k})
-        if result:
-            for rank, job in enumerate(result["shortlist"], start=1):
-                st.subheader(f"{rank}. {job['filename']}")
-                st.caption(f"Cosine similarity · {job['score']:.3f}")
-                st.text(job["excerpt"])
-    st.stop()
+if not docs and not resume_id:
+    st.info("Index documents or attach a resume to get started.")
 
 with st.form("ask"):
     mode = st.radio(
@@ -139,21 +126,23 @@ with st.form("ask"):
     )
     top_k = st.slider("Retrieved chunks per search", 1, 20, 5)
     question = st.text_area("Question")
-    if st.form_submit_button("Ask", disabled=not docs, type="primary"):
+    if st.form_submit_button("Ask", disabled=not docs and not resume_id, type="primary"):
         with st.spinner("Searching documents and generating an answer"):
             result = request(
                 "POST", "/query",
-                timeout=150 if mode == "agentic" else 90,
-                json={"question": question, "top_k": top_k, "mode": mode},
+                timeout=150 if mode != "standard" else 90,
+                json={"question": question, "top_k": top_k, "mode": mode, "resume_id": resume_id},
             )
         if result:
-            history.insert(0, (question, {**result, "mode": mode}))
+            result.update(mode=mode, resume_id=resume_id, resume_name=labels.get(resume_id))
+            history.insert(0, (question, result))
             del history[10:]
 
 
 for label, result in history:
     st.subheader(label)
-    st.caption(f"{result.get('mode', 'standard').title()} RAG")
+    mode_name = result.get("mode", "standard").replace("_", "-").title()
+    st.caption(f"{mode_name} RAG · {result.get('resume_name') or 'No resume'}")
     st.markdown(result["answer"])
     if result.get("search_queries"):
         with st.expander("Agent searches"):
