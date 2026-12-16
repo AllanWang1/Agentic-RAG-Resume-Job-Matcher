@@ -7,10 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.concurrency import run_in_threadpool
 
-from rag_types import Query, Selection, ShortlistRequest, TextInput
+from rag_types import Query, Selection, TextInput
 from services import ingestion, resumes
-from services.job_matching import shortlist_graph
 from services.rag import STRATEGIES
+from services.rag.multi_agent.orchestrator import orchestrator
+from services.rag.multi_agent.schemas import ShortlistRequest
 from vector_db import QdrantStorage
 
 
@@ -103,7 +104,7 @@ def query(body: Query):
 @router.post("/jobs/shortlist")
 def shortlist(body: ShortlistRequest):
     try:
-        return shortlist_graph.invoke(body.model_dump())
+        return orchestrator.invoke(body.model_dump())
     except resumes.ResumeNotFound as exc:
         raise HTTPException(404, str(exc)) from exc
 
