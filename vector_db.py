@@ -1,3 +1,5 @@
+import uuid
+
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
     VectorParams,
@@ -6,8 +8,14 @@ from qdrant_client.models import (
     Filter,
     FieldCondition,
     MatchAny,
+    MatchValue,
     FilterSelector,
 )
+
+
+def chunk_id(source_id: str, index: int) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{index}"))
+
 
 class QdrantStorage: 
     # This is just for local dev
@@ -34,6 +42,31 @@ class QdrantStorage:
             with_vectors=True,
         )
         return points[0] if points else None
+
+    def get_source_chunks(self, source_id: str) -> list[str]:
+        """Load the posting in ingestion order, including previously indexed documents."""
+        source_filter = Filter(must=[FieldCondition(key="source", match=MatchValue(value=source_id))])
+        chunks = {}
+        offset = None
+        while True:
+            points, offset = self.client.scroll(
+                collection_name=self.collection,
+                scroll_filter=source_filter,
+                offset=offset,
+                limit=128,
+                with_payload=["text"],
+                with_vectors=False,
+            )
+            for point in points:
+                chunks[str(point.id)] = point.payload["text"]
+            if offset is None:
+                break
+
+        # Qdrant scrolls by point ID. Reconstruct the original sequence from the UUIDs.
+        ordered_ids = [chunk_id(source_id, index) for index in range(len(chunks))]
+        if any(point_id not in chunks for point_id in ordered_ids):
+            return []
+        return [chunks[point_id] for point_id in ordered_ids]
 
     def list_sources(self):
         """List distinct indexed documents and count their stored chunks."""
