@@ -126,8 +126,11 @@ with st.form("ask"):
         horizontal=True,
     )
     top_k = st.slider("Retrieved chunks per search", 1, 20, 5)
-    question = st.text_area("Question")
-    if st.form_submit_button("Ask", disabled=not docs and not resume_id, type="primary"):
+    question = st.text_area("Question", max_chars=10000).strip()
+    submitted = st.form_submit_button("Ask", disabled=not docs and not resume_id, type="primary")
+    if submitted and not question:
+        st.warning("Enter a question before submitting.")
+    elif submitted:
         with st.spinner("Searching documents and generating an answer"):
             result = request(
                 "POST", "/query",

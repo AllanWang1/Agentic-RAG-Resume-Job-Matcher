@@ -16,7 +16,8 @@ def question_messages(question, resume_text, instructions, excerpts=None):
     if resume_text:
         evidence["resume"] = resume_text
         instructions += (
-            " Use the attached resume as evidence about the candidate when relevant. "
+            " Let the user's question drive the search. "
+            "Use the attached resume as evidence about the candidate when relevant. "
             "Distinguish candidate experience from document requirements."
         )
     instructions += (

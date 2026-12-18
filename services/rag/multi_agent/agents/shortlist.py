@@ -1,5 +1,6 @@
 import json
 
+import numpy as np
 from pydantic import BaseModel
 
 from data_loader import client, embed_texts
@@ -59,15 +60,15 @@ def shortlist_agent(request: ShortlistRequest):
     """
     Search, inspect the combined results, and decide whether to refine the search.
     """
-    resume_text = None
-    if request.resume_id is not None:
-        resume = get_resume(request.resume_id)
-        resume_text = resume.payload["text"]
-        vector = resume.vector
-        query = "[saved resume embedding]"
-    else:
-        query = request.question
-        vector = embed_texts([query])[0]
+    query = request.question
+    resume = get_resume(request.resume_id) if request.resume_id is not None else None
+    resume_text = resume.payload["text"] if resume is not None else None
+
+    vector = embed_texts([query])[0]
+    if resume is not None:
+        # Blend only the initial search. Follow-ups use the agent's focused query.
+        combined = 0.6 * np.asarray(vector) + 0.4 * np.asarray(resume.vector)
+        vector = (combined / np.linalg.norm(combined)).tolist()
 
     store = QdrantStorage()
     pool: dict[str, JobMatch] = {}
