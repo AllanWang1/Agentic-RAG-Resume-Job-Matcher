@@ -33,5 +33,5 @@ class OrchestratorState(TypedDict):
     resume_id: UUID | None
     top_k: int
     resume_text: NotRequired[str | None]
-    query_vector: NotRequired[list[float]]
+    search_queries: NotRequired[list[str]]
     shortlist: NotRequired[list[JobMatch]]
