@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from data_loader import client
 from vector_db import QdrantStorage
 
-from ..schemas import JobAnalysis, JobMatch, OrchestratorState, RequirementAssessment
+from ..schemas import JobAnalysis, JobAnalysisTask, RequirementAssessment
 
 CHUNKS_PER_REVIEW = 6
 MAX_REVIEWS = 2
@@ -32,7 +32,8 @@ def contains_quote(quote: str | None, text: str) -> bool:
     return bool(quote and quote.strip()) and " ".join(quote.split()) in " ".join(text.split())
 
 
-def analyze_job(state: OrchestratorState, job: JobMatch, chunks: list[str]) -> JobAnalysis:
+def analyze_job(task: JobAnalysisTask, chunks: list[str]) -> JobAnalysis:
+    job = task["shortlisted_job"]
     result: JobAnalysis = {
         "source_id": job["source_id"],
         "filename": job["filename"],
@@ -45,7 +46,7 @@ def analyze_job(state: OrchestratorState, job: JobMatch, chunks: list[str]) -> J
         result["issues"].append("Posting unavailable after shortlisting.")
         return result
 
-    resume = state.get("resume_text")
+    resume = task["resume_text"]
     for review in range(1, MAX_REVIEWS + 1):
         # More visible chunks of subsequent reviews
         visible = chunks[:review * CHUNKS_PER_REVIEW]
@@ -54,7 +55,7 @@ def analyze_job(state: OrchestratorState, job: JobMatch, chunks: list[str]) -> J
         if more_available and job["excerpt"] not in visible and job["excerpt"] in chunks:
             visible[-1] = job["excerpt"]
         evidence = {
-            "question": state["question"],
+            "question": task["question"],
             "resume": resume,
             "posting_chunks": visible,
             "more_available": more_available and review < MAX_REVIEWS, # Determine whether the agent is allowed for another review
@@ -110,12 +111,10 @@ def analyze_job(state: OrchestratorState, job: JobMatch, chunks: list[str]) -> J
     return result
 
 
-def analyzer_agent(state: OrchestratorState):
-    """Assess each shortlisted posting independently, preserving shortlist order."""
-    analyses = []
-    if state["shortlist"]:
-        store = QdrantStorage()
-        for job in state["shortlist"]:
-            chunks = store.get_source_chunks(job["source_id"])
-            analyses.append(analyze_job(state, job, chunks))
-    return {"analyses": analyses}
+def analyzer_agent(task: JobAnalysisTask):
+    """Run one independent assessment per LangGraph Send."""
+    shortlisted_job = task["shortlisted_job"]
+    source_id = shortlisted_job["source_id"]
+    posting_chunks = QdrantStorage().get_source_chunks(source_id)
+    analysis = analyze_job(task, posting_chunks)
+    return {"analyses_by_source_id": {source_id: analysis}}

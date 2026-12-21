@@ -1,4 +1,5 @@
-from typing import Literal, NotRequired, TypedDict
+from operator import or_ as merge_dictionaries
+from typing import Annotated, Literal, NotRequired, TypedDict
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -44,6 +45,12 @@ class AnalysisResult(ShortlistResult):
     analyses: list[JobAnalysis]
 
 
+class JobAnalysisTask(TypedDict):
+    question: str
+    resume_text: str | None
+    shortlisted_job: JobMatch
+
+
 class OrchestratorState(TypedDict):
     question: str
     resume_id: UUID | None
@@ -51,4 +58,6 @@ class OrchestratorState(TypedDict):
     resume_text: NotRequired[str | None]
     search_queries: NotRequired[list[str]]
     shortlist: NotRequired[list[JobMatch]]
+    # The shortlist contains one posting per source, so workers write disjoint keys.
+    analyses_by_source_id: Annotated[dict[str, JobAnalysis], merge_dictionaries]
     analyses: NotRequired[list[JobAnalysis]]
