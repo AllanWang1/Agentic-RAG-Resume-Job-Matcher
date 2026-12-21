@@ -1,4 +1,4 @@
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,8 +19,29 @@ class JobMatch(TypedDict):
     excerpt: str
 
 
+class RequirementAssessment(BaseModel):
+    category: Literal["technical_skills", "experience", "education"]
+    priority: Literal["required", "preferred", "unspecified"]
+    job_quote: str
+    resume_quote: str | None
+    status: Literal["met", "partial", "unmet", "unknown"]
+    explanation: str
+
+
+class JobAnalysis(TypedDict):
+    source_id: str
+    filename: str
+    requirements: list[RequirementAssessment]
+    complete: bool
+    issues: list[str]
+
+
 class ShortlistResult(TypedDict):
     shortlist: list[JobMatch]
+
+
+class AnalysisResult(ShortlistResult):
+    analyses: list[JobAnalysis]
 
 
 class OrchestratorState(TypedDict):
@@ -30,3 +51,4 @@ class OrchestratorState(TypedDict):
     resume_text: NotRequired[str | None]
     search_queries: NotRequired[list[str]]
     shortlist: NotRequired[list[JobMatch]]
+    analyses: NotRequired[list[JobAnalysis]]

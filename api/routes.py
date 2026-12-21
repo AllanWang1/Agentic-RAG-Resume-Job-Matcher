@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from rag_types import Query, Selection, TextInput
 from services import ingestion, resumes
 from services.rag import STRATEGIES
+from services.rag.multi_agent.agents.shortlist import shortlist_agent
 from services.rag.multi_agent.orchestrator import orchestrator
 from services.rag.multi_agent.schemas import ShortlistRequest
 from vector_db import QdrantStorage
@@ -104,6 +105,16 @@ def query(body: Query):
 @router.post("/jobs/shortlist")
 def shortlist(body: ShortlistRequest):
     try:
+        return {"shortlist": shortlist_agent(body)["shortlist"]}
+    except resumes.ResumeNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.post("/jobs/analyze")
+def analyze(body: ShortlistRequest):
+    try:
+        # Invoking the orchestrator entails that we go from START to END
+        # This means the API endpoint will also produce a shortlist before analyzing
         return orchestrator.invoke(body.model_dump())
     except resumes.ResumeNotFound as exc:
         raise HTTPException(404, str(exc)) from exc

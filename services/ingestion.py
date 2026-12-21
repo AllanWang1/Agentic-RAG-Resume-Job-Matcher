@@ -1,9 +1,8 @@
 import hashlib
 import tempfile
-import uuid
 
 from data_loader import embed_texts, load_and_chunk_pdf, load_and_chunk_txt
-from vector_db import QdrantStorage
+from vector_db import QdrantStorage, chunk_id
 
 # This handles both PDFs and raw text input
 def chunk(data, pdf):
@@ -28,8 +27,7 @@ def index_in_vector_db(document):
     store = QdrantStorage()
     for start in range(0, len(chunks), 64):
         batch = chunks[start:start + 64]
-        ids = [str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source}:{i}"))
-               for i in range(start, start + len(batch))]
+        ids = [chunk_id(source, i) for i in range(start, start + len(batch))]
         payloads = [{"source": source, "filename": document["filename"], "text": text}
                     for text in batch]
         store.upsert(ids, embed_texts(batch), payloads)
